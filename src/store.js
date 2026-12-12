@@ -1,4 +1,5 @@
 // 状态与编排：取数、翻页、显隐、外观设置、视图切换。全部显式字段，没有隐式布尔。
+import { scheduleReset } from "./reset-deadline.js";
 import { clamp } from "es-toolkit/math";
 import { loadAllBuiltins, BUILTIN_IDS } from "./api/builtin/index.js";
 import { loadRelay, loadRelayConfigs, readRelayTokens } from "./api/relay/index.js";
@@ -76,6 +77,7 @@ export const refresh = (env) => {
       ]);
       state.providers = [...builtins, ...relayResults];
       runAlerts(state.providers, state.look.alerts, nowSeconds());
+      await scheduleReset(state.providers);
     } catch {
       // 各源失败已各自落成 failedProvider（带 status + error + hint），这里只可能是
       // 读配置出错 —— 保留上一轮快照即可，不额外维护一份全局错误态。

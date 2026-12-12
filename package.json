@@ -1,6 +1,6 @@
 {
   "name": "token-bar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Metrix.Bar dashboard replicating the TokenBar LED dot-matrix device: Claude, Codex, Gemini, Grok and custom AI relay usage limits with reset countdowns",
   "homepage": "https://github.com/0tt0/token-bar",

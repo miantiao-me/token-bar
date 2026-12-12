@@ -1,7 +1,7 @@
 <bar protocol-version="0"
      id="token-bar"
      title="TokenBar"
-     version="0.1.0"
+     version="0.2.0"
      min-app-version="0.4.0"
      license="Apache-2.0"
      category="ai"
@@ -75,7 +75,45 @@ Custom relays: open Settings → SOURCES → ADD RELAY and pick sub2api, new-api
 
 The panel shows one source per page: swipe or scroll to change source, tap a source key to hide it, tap 5H / 7D / 5H 7D to change windows. Appearance, menu bar style, language and alerts live in Settings. The panel refreshes every 5 minutes.]]></docs>
 
-  <script apis="app auth localStorage notification shell"><![CDATA[
+  <script apis="deadline app auth localStorage notification shell"><![CDATA[
+// src/reset-deadline.js
+var key = "quota.resetDeadline.v1";
+function pending() {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+async function scheduleReset(items) {
+  const now = Date.now();
+  let at = Infinity;
+  for (const item of items) {
+    for (const window of item.windows || []) {
+      const time = window.resetsAt * 1e3;
+      if (Number.isFinite(time) && time > now && time < at) at = time;
+    }
+  }
+  const current2 = pending();
+  if (current2?.at === at) return;
+  try {
+    if (current2) {
+      if (current2.at > now) await $metrix.system("deadline.cancel", { id: current2.id });
+      localStorage.removeItem(key);
+    }
+    if (at < Infinity && at - now <= 365 * 864e5) {
+      const id = await $metrix.system("deadline.set", { at });
+      localStorage.setItem(key, JSON.stringify({ id, at }));
+    }
+  } catch {
+  }
+}
+function consumeReset(id) {
+  if (!id || pending()?.id !== id) return false;
+  localStorage.removeItem(key);
+  return true;
+}
+
 // node_modules/.pnpm/es-toolkit@1.53.2/node_modules/es-toolkit/dist/math/clamp.mjs
 function clamp(value, bound1, bound2) {
   if (bound2 == null) return Math.min(value, bound1);
@@ -376,14 +414,14 @@ var fetchClaude = async ({ claudeCredentials }) => {
     data = await load(cred.access);
   }
   const windows = [];
-  const add = (key, span, name, required = false) => {
-    const box = data[key];
+  const add = (key2, span, name, required = false) => {
+    const box = data[key2];
     const used = asNumber(box?.utilization);
     if (!box || used === void 0) {
-      if (required) windows.push(makeWindow({ id: key, usedPercent: 0, resetsAt: null, span, name }));
+      if (required) windows.push(makeWindow({ id: key2, usedPercent: 0, resetsAt: null, span, name }));
       return;
     }
-    windows.push(makeWindow({ id: key, usedPercent: asPercent(used), resetsAt: asSeconds(box.resets_at), span, name }));
+    windows.push(makeWindow({ id: key2, usedPercent: asPercent(used), resetsAt: asSeconds(box.resets_at), span, name }));
   };
   add("five_hour", 5 * HOUR, void 0, true);
   add("seven_day", 7 * DAY, void 0, true);
@@ -456,9 +494,9 @@ var parseCodexRateLimit = (rate, prefix, name) => {
   return out;
 };
 var formatCodexPlan = (raw) => {
-  const key = (asText2(raw) ?? "").toLowerCase().replace(/^chatgpt_/, "");
-  if (!key) return void 0;
-  return PLANS2[key] ?? key.split("_").filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+  const key2 = (asText2(raw) ?? "").toLowerCase().replace(/^chatgpt_/, "");
+  if (!key2) return void 0;
+  return PLANS2[key2] ?? key2.split("_").filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
 };
 var fetchCodex = async ({ codexAuth }) => {
   const path = (codexAuth || PATHS.codex).trim() || PATHS.codex;
@@ -542,7 +580,7 @@ var fetchGemini = async () => {
   });
   const buckets = Array.isArray(quota.buckets) ? quota.buckets : [];
   const FAMILIES = [["pro", "PRO"], ["flash", "FL"], ["lite", "LT"]];
-  const byFamily = new Map(FAMILIES.map(([key]) => [key, []]));
+  const byFamily = new Map(FAMILIES.map(([key2]) => [key2, []]));
   for (const bucket of buckets) {
     const remaining = asNumber(bucket?.remainingFraction);
     const model = asText2(bucket?.modelId);
@@ -625,21 +663,21 @@ var store = (() => {
     return null;
   }
 })();
-var readText = (key, fallback2 = "") => {
-  if (!store) return memory.get(key) ?? fallback2;
-  const value = store.getItem(key);
+var readText = (key2, fallback2 = "") => {
+  if (!store) return memory.get(key2) ?? fallback2;
+  const value = store.getItem(key2);
   return value === null ? fallback2 : value;
 };
-var writeText = (key, value) => {
+var writeText = (key2, value) => {
   try {
-    if (store) store.setItem(key, value);
-    else memory.set(key, value);
+    if (store) store.setItem(key2, value);
+    else memory.set(key2, value);
   } catch {
-    memory.set(key, value);
+    memory.set(key2, value);
   }
 };
-var readJSON = (key, fallback2) => {
-  const raw = readText(key, "");
+var readJSON = (key2, fallback2) => {
+  const raw = readText(key2, "");
   if (!raw) return fallback2;
   try {
     return JSON.parse(raw);
@@ -647,7 +685,7 @@ var readJSON = (key, fallback2) => {
     return fallback2;
   }
 };
-var writeJSON = (key, value) => writeText(key, JSON.stringify(value));
+var writeJSON = (key2, value) => writeText(key2, JSON.stringify(value));
 
 // src/api/relay/config.js
 var RELAYS_STORAGE_KEY = "token-bar:relays:v1";
@@ -829,13 +867,13 @@ var parseSub2Api = (relay, json) => {
   if (json.subscription && typeof json.subscription === "object") {
     const sub = json.subscription;
     const weeklyStart = asSeconds(sub.weekly_window_start);
-    const addSubWindow = (key, span, usedVal, limitVal, resetsAt) => {
+    const addSubWindow = (key2, span, usedVal, limitVal, resetsAt) => {
       const limit = asNumber(limitVal);
       const used = asNumber(usedVal) ?? 0;
       const pct = pctOf(used, limit);
       if (pct === void 0) return;
-      windows.push(makeWindow({ id: key, usedPercent: pct, resetsAt, span }));
-      extras.push({ id: `${key}-detail`, label: key.replace(/^sub-/, ""), value: `${formatAmount(used, unit)} / ${formatAmount(limit, unit)}` });
+      windows.push(makeWindow({ id: key2, usedPercent: pct, resetsAt, span }));
+      extras.push({ id: `${key2}-detail`, label: key2.replace(/^sub-/, ""), value: `${formatAmount(used, unit)} / ${formatAmount(limit, unit)}` });
     };
     addSubWindow("sub-daily", DAY, sub.daily_usage_usd, sub.daily_limit_usd);
     addSubWindow("sub-weekly", 7 * DAY, sub.weekly_usage_usd, sub.weekly_limit_usd, weeklyStart ? weeklyStart + 7 * DAY : void 0);
@@ -1332,8 +1370,8 @@ var en = {
   "error.fetch": "Failed to refresh",
   "error.stale": "Stale"
 };
-var t = (key, ...args) => {
-  let text = en[key] ?? key;
+var t = (key2, ...args) => {
+  let text = en[key2] ?? key2;
   args.forEach((value, i) => {
     text = text.replace(`{${i}}`, String(value));
   });
@@ -1352,13 +1390,13 @@ var runAlerts = (providers, settings, now, notifyFn = notify) => {
   for (const p of providers) {
     if (p.status !== "ok") continue;
     for (const w of p.windows) {
-      const key = `${p.id}|${w.id}`;
+      const key2 = `${p.id}|${w.id}`;
       const cycle = w.resetsAt ?? 0;
       const pct = usedNow(w, now);
-      const prev = store2[key];
+      const prev = store2[key2];
       for (const threshold of [80, 95]) {
         if (pct < threshold) continue;
-        const alertKey = `${key}#${threshold}`;
+        const alertKey = `${key2}#${threshold}`;
         if (sameCycle(store2[alertKey], cycle)) {
           next[alertKey] = store2[alertKey];
           continue;
@@ -1372,18 +1410,18 @@ var runAlerts = (providers, settings, now, notifyFn = notify) => {
         );
       }
       const armed = prev?.cycle;
-      if (armed && armed <= now && armed > now - RESET_FRESH && store2[`${key}#reset`] !== armed) {
-        next[`${key}#reset`] = armed;
+      if (armed && armed <= now && armed > now - RESET_FRESH && store2[`${key2}#reset`] !== armed) {
+        next[`${key2}#reset`] = armed;
         if (settings.reset && (prev?.lastPct ?? 0) >= 50) {
-          notifyFn(t("alerts.resetTitle", p.name, w.label), t("alerts.resetBody"), `token-bar:${key}:reset`);
+          notifyFn(t("alerts.resetTitle", p.name, w.label), t("alerts.resetBody"), `token-bar:${key2}:reset`);
         }
       }
-      next[key] = { cycle, lastPct: pct };
+      next[key2] = { cycle, lastPct: pct };
     }
   }
-  for (const [key, value] of Object.entries(store2)) if (!(key in next)) next[key] = value;
-  for (const [key, value] of Object.entries(next)) {
-    if (typeof value === "number" && value > 0 && value < now - KEEP) delete next[key];
+  for (const [key2, value] of Object.entries(store2)) if (!(key2 in next)) next[key2] = value;
+  for (const [key2, value] of Object.entries(next)) {
+    if (typeof value === "number" && value > 0 && value < now - KEEP) delete next[key2];
   }
   writeJSON(KEY, next);
 };
@@ -1448,6 +1486,7 @@ var refresh = (env) => {
       ]);
       state.providers = [...builtins, ...relayResults];
       runAlerts(state.providers, state.look.alerts, nowSeconds());
+      await scheduleReset(state.providers);
     } catch {
     } finally {
       state.lastFetch = Date.now();
@@ -1518,7 +1557,7 @@ var setLook = (patch) => {
   writeJSON(KEYS.look, state.look);
   invalidate();
 };
-var setLookColor = (key, value) => setLook({ colors: { ...state.look.colors, [key]: value } });
+var setLookColor = (key2, value) => setLook({ colors: { ...state.look.colors, [key2]: value } });
 var resetLook = () => {
   state.look = mergeLook(null);
   writeJSON(KEYS.look, state.look);
@@ -1792,14 +1831,14 @@ var intGeometry = (dot, round) => {
 var paths = (points, size, round, pitch) => {
   const groups = /* @__PURE__ */ new Map();
   for (const [x, y, fill, alpha] of points) {
-    const key = `${fill}|${alpha}`;
-    const list = groups.get(key);
+    const key2 = `${fill}|${alpha}`;
+    const list = groups.get(key2);
     if (list) list.push([x, y]);
-    else groups.set(key, [[x, y]]);
+    else groups.set(key2, [[x, y]]);
   }
   let body = "";
-  for (const [key, list] of groups) {
-    const [fill, alpha] = key.split("|");
+  for (const [key2, list] of groups) {
+    const [fill, alpha] = key2.split("|");
     if (round) {
       const d = list.map(([x, y]) => `M${x} ${y}h.01`).join("");
       body += `<path d="${d}" fill="none" stroke="${fill}" stroke-width="${size}" stroke-linecap="round"${alpha === "1" ? "" : ` stroke-opacity="${alpha}"`}/>`;
@@ -1861,10 +1900,10 @@ var Led = ({ text, color = "#ffffff", on = true, dot = 1.8 }) => h("Image", {
   width: Math.max(1, Math.ceil(textWidth(text, 1) * dot)),
   height: Math.ceil(7 * dot)
 });
-var Key = ({ text, color = "#ffffff", on = true, dot = 1.8, compact: compact2 = false, minWidth = 0, onClick, disabled = false, key }) => h(
+var Key = ({ text, color = "#ffffff", on = true, dot = 1.8, compact: compact2 = false, minWidth = 0, onClick, disabled = false, key: key2 }) => h(
   "Button",
   {
-    ...key ? { key } : {},
+    ...key2 ? { key: key2 } : {},
     tw: compact2 ? "rounded-full px-[6px] py-[3px]" : "rounded-full px-[8px] py-[5px]",
     background: compact2 ? "#ffffff14" : "#000000b8",
     borderWidth: 1,
@@ -1880,8 +1919,8 @@ var Key = ({ text, color = "#ffffff", on = true, dot = 1.8, compact: compact2 = 
   },
   Led({ text, color, on, dot })
 );
-var Dot = ({ color = "#ffffff", size = 6, onClick, key }) => h("Box", {
-  ...key ? { key } : {},
+var Dot = ({ color = "#ffffff", size = 6, onClick, key: key2 }) => h("Box", {
+  ...key2 ? { key: key2 } : {},
   width: size,
   height: size,
   radius: size / 2,
@@ -1895,8 +1934,8 @@ var Hairline = () => h("Box", { height: 1, fillWidth: true, background: "#ffffff
 var shortName = (name) => String(name ?? "").toUpperCase().slice(0, 8);
 var ABBR = { claude: "CL", codex: "CX" };
 var abbr = (name) => {
-  const key = String(name ?? "").trim().toLowerCase();
-  if (ABBR[key]) return ABBR[key];
+  const key2 = String(name ?? "").trim().toLowerCase();
+  if (ABBR[key2]) return ABBR[key2];
   const n = shortName(name).replace(/ /g, "");
   return n.slice(0, 2) || n;
 };
@@ -2330,9 +2369,9 @@ var relayForm = () => {
   };
   const isEditing = Boolean(draft.id);
   const isNewApi = draft.type === "newapi";
-  const input = (key, extra = {}) => h("TextInputBase", {
-    key: `relay-${key}`,
-    value: draft[key] ?? "",
+  const input = (key2, extra = {}) => h("TextInputBase", {
+    key: `relay-${key2}`,
+    value: draft[key2] ?? "",
     height: 32,
     radius: 8,
     background: "#0b0b0e",
@@ -2342,7 +2381,7 @@ var relayForm = () => {
     focused: { borderColor: UI.accent, background: "#111116" },
     tw: "text-[12px] font-mono px-[10px]",
     fillWidth: true,
-    onChange: (value) => update({ [key]: value }),
+    onChange: (value) => update({ [key2]: value }),
     ...extra
   });
   return Column(
@@ -2408,7 +2447,7 @@ var sourcesPage = () => {
 };
 var alertsPage = () => {
   const { look } = getState();
-  const toggle = (key) => setLook({ alerts: { ...look.alerts, [key]: !look.alerts[key] } });
+  const toggle = (key2) => setLook({ alerts: { ...look.alerts, [key2]: !look.alerts[key2] } });
   return Column(
     { tw: "gap-[8px]", fillWidth: true },
     SectionTitle("notifications"),
@@ -2943,6 +2982,7 @@ var main_default = {
     return out;
   },
   async event(name, payload) {
+    if (name === "deadline" && consumeReset(payload?.id)) return refresh();
     const type = payload?.type;
     if (name === "lifecycle" && type === "expand" && isStale()) void refresh();
     if (name === "system" && type === "network.change") void refresh();

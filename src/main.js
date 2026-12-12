@@ -1,4 +1,5 @@
 // Worker 入口：scheduled 取数、render 出各 surface、event 处理生命周期。
+import { consumeReset } from "./reset-deadline.js";
 import { refresh, syncInputs, getState, isStale } from "./store.js";
 import { devicePanel } from "./ui/device.js";
 import { settingsPanel } from "./ui/settings.js";
@@ -45,6 +46,7 @@ export default {
   },
 
   async event(name, payload) {
+    if (name === "deadline" && consumeReset(payload?.id)) return refresh();
     const type = payload?.type;
     if (name === "lifecycle" && type === "expand" && isStale()) void refresh();
     if (name === "system" && type === "network.change") void refresh();

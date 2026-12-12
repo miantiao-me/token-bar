@@ -9,10 +9,10 @@ import { join } from "node:path";
 import { ICON } from "./src/brand.js";
 
 const OUT = "token-bar.bar";
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 // 声明的宿主能力（<script apis>）。build 时注入模板，check 时拿它和 src/ 的调用点比对。
-const APIS = ["app", "auth", "localStorage", "notification", "shell"];
+const APIS = ["deadline", "app", "auth", "localStorage", "notification", "shell"];
 
 async function bundle() {
   const result = await build({
@@ -119,6 +119,7 @@ ${js}
 const call = (path) => new RegExp(`\\$metrix\\??\\.${path}\\b|\\b${path}\\s*\\(`);
 
 const API_RULES = [
+  { api: "deadline", patterns: [/\bdeadline\.(set|cancel)\b/] },
   { api: "shell", patterns: [call("openURL"), call("openPath"), call("showItemInFolder")] },
   { api: "app", patterns: [/\bapp\??\.locale\b/, /\$metrix\??\.app\b/] },
   { api: "auth", patterns: [call("setSecret"), call("deleteSecret"), call("secret")] },
